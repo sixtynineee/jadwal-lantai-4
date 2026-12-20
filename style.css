@@ -317,8 +317,10 @@ html, body {
   cursor: pointer;
   font-size: 13px;
   display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, color 0.15s;
 }
 .bubble-actions .del:hover { background: #fee2e2; color: #dc2626; }
+.bubble-actions .move:hover { background: #dbeafe; color: #1e88e5; }
 
 /* ============ Composer ============ */
 .composer {
