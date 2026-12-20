@@ -133,6 +133,32 @@ html, body {
   font-size: 13px; color: var(--wa-text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* ============ Tombol atur posisi hari (▲▼) ============ */
+.day-order {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 6px;
+  flex-shrink: 0;
+}
+.day-order button {
+  background: transparent;
+  border: none;
+  color: #888;
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1;
+  transition: background 0.15s, color 0.15s;
+  font-family: inherit;
+}
+.day-order button:hover:not(:disabled)  { background: rgba(0,0,0,0.06); color: #333; }
+.day-order button:active:not(:disabled) { background: rgba(0,0,0,0.14); }
+.day-order button:disabled { opacity: 0.25; cursor: not-allowed; }
+
 .empty-list {
   padding: 50px 20px;
   text-align: center;
@@ -665,6 +691,15 @@ html, body {
     font-size: 13px;
     padding: 10px 18px;
   }
+
+  /* Tombol ▲▼ di HP: sedikit lebih besar agar mudah dipencet */
+  .day-order button {
+    font-size: 13px;
+    padding: 5px 9px;
+    min-width: 28px;
+    min-height: 28px;
+  }
+  .day-order { gap: 3px; }
 }
 
 /* =========================================================
