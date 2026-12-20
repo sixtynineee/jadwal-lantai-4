@@ -250,6 +250,7 @@ function bubbleHtml(r) {
       <div class="sender" style="color:${color}">${escapeHtml(r.nama)}</div>
       <div class="tasks">${tasks}</div>
       <div class="bubble-actions">
+        <button class="move" data-act="move-row" data-row="${r.id}" title="Pindah ke sesi lain">⇄</button>
         <button class="del" data-act="del-row" data-row="${r.id}" title="Hapus">✕</button>
       </div>
     </div>`;
@@ -394,6 +395,77 @@ function deleteRow(rowId) {
       return;
     }
   }
+}
+
+/* =========================================================
+   Pindah penugasan ke sesi sebaliknya (PAGI ↔ SORE)
+   ========================================================= */
+function moveRowToOtherSession(rowId) {
+  const day = state.hari.find(h => h.id === ui.activeDayId);
+  if (!day) return;
+
+  // Cari row di sesi mana
+  let sourceSession = null;
+  let rowIndex = -1;
+  let row = null;
+  for (const s of ['pagi','sore']) {
+    const i = day[s].findIndex(r => r.id === rowId);
+    if (i >= 0) {
+      sourceSession = s;
+      rowIndex = i;
+      row = day[s][i];
+      break;
+    }
+  }
+  if (!row) return;
+
+  const targetSession = sourceSession === 'pagi' ? 'sore' : 'pagi';
+  const sourceLabel = sourceSession === 'pagi' ? 'PAGI' : 'SORE';
+  const targetLabel = targetSession === 'pagi' ? 'PAGI' : 'SORE';
+
+  // Cek tugas yang sudah diambil di sesi tujuan
+  const taken = new Set();
+  day[targetSession].forEach(r => {
+    if (r.id === rowId) return;
+    r.tugas.forEach(t => taken.add(t));
+  });
+
+  const conflictTasks   = row.tugas.filter(t => taken.has(t));
+  const remainingTasks  = row.tugas.filter(t => !taken.has(t));
+
+  if (conflictTasks.length > 0) {
+    if (remainingTasks.length === 0) {
+      toast(`Semua tugas sudah diambil di ${targetLabel}. Tidak bisa dipindah.`);
+      return;
+    }
+    const msg =
+      `Tugas berikut sudah diambil di ${targetLabel}:\n` +
+      conflictTasks.map(t => '• ' + t).join('\n') +
+      `\n\nTugas tersebut akan dihapus dari penugasan ini.\n\n` +
+      `Tetap pindahkan ${row.nama} ke ${targetLabel}?`;
+    if (!confirm(msg)) return;
+  }
+
+  // Pindahkan row
+  day[sourceSession].splice(rowIndex, 1);
+  day[targetSession].push({
+    id: row.id,
+    nama: row.nama,
+    tugas: remainingTasks
+  });
+
+  // Kalau sedang mengedit row ini, batalkan edit
+  if (ui.editingRowId === rowId) cancelEdit();
+
+  // Kalau sesi aktif = sesi tujuan, bersihkan pilihan tugas yang bentrok
+  if (ui.session === targetSession) {
+    const newTaken = getTakenTasks(day, ui.editingRowId, ui.session);
+    ui.selectedTasks = new Set([...ui.selectedTasks].filter(t => !newTaken.has(t)));
+  }
+
+  pushState();
+  renderAll();
+  toast(`${row.nama} dipindah dari ${sourceLabel} ke ${targetLabel}`);
 }
 
 function duplicateDay() {
@@ -586,7 +658,6 @@ function bindEvents() {
   $('#search-day').addEventListener('input', renderDayList);
 
   $('#day-list').addEventListener('click', e => {
-    // tombol naik/turun dulu
     const moveBtn = e.target.closest('[data-move]');
     if (moveBtn) {
       e.stopPropagation();
@@ -594,7 +665,6 @@ function bindEvents() {
       moveDay(moveBtn.dataset.day, moveBtn.dataset.move);
       return;
     }
-    // klik item untuk buka hari
     const item = e.target.closest('[data-day]');
     if (!item) return;
     ui.activeDayId = item.dataset.day;
@@ -642,8 +712,13 @@ function bindEvents() {
   $('#btn-cancel-edit').addEventListener('click', () => { cancelEdit(); renderAll(); });
 
   $('#chat-body').addEventListener('click', e => {
+    // tombol hapus
     const del = e.target.closest('[data-act="del-row"]');
     if (del) { e.stopPropagation(); deleteRow(del.dataset.row); return; }
+    // tombol pindah sesi
+    const move = e.target.closest('[data-act="move-row"]');
+    if (move) { e.stopPropagation(); moveRowToOtherSession(move.dataset.row); return; }
+    // klik bubble untuk edit
     const bubble = e.target.closest('.bubble');
     if (bubble) startEdit(bubble.dataset.row);
   });
@@ -657,8 +732,7 @@ function bindEvents() {
   $('#btn-settings').addEventListener('click', openSettingsModal);
   $('#btn-save-settings').addEventListener('click', saveSettings);
 
-  /* Tutup modal: HANYA lewat tombol close (data-close).
-     Klik di luar popup (backdrop) TIDAK menutup modal. */
+  /* Tutup modal: HANYA lewat tombol close (data-close). */
   $('#modal-settings').addEventListener('click', e => {
     if (e.target.dataset.close !== undefined) {
       closeSettingsModal();
