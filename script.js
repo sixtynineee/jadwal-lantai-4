@@ -216,14 +216,14 @@ function renderDayList() {
     return;
   }
   list.innerHTML = items.map(h => {
-    const realIdx = state.hari.indexOf(h);       // posisi asli di array
+    const realIdx = state.hari.indexOf(h);
     const idx = realIdx + 1;
     const total = h.pagi.length + h.sore.length;
     const preview = total ? `${h.pagi.length} pagi · ${h.sore.length} sore` : 'Belum ada penugasan';
     const active = h.id === ui.activeDayId ? ' active' : '';
     const isFirst = realIdx === 0;
     const isLast  = realIdx === state.hari.length - 1;
-    const hideOrder = q ? ' style="display:none"' : '';   // sembunyikan saat pencarian
+    const hideOrder = q ? ' style="display:none"' : '';
     return `
       <div class="day-item${active}" data-day="${h.id}">
         <div class="day-avatar">${idx}</div>
@@ -657,14 +657,15 @@ function bindEvents() {
   $('#btn-settings').addEventListener('click', openSettingsModal);
   $('#btn-save-settings').addEventListener('click', saveSettings);
 
-  /* Tutup modal: klik backdrop atau tombol close */
+  /* Tutup modal: HANYA lewat tombol close (data-close).
+     Klik di luar popup (backdrop) TIDAK menutup modal. */
   $('#modal-settings').addEventListener('click', e => {
-    if (e.target.dataset.close !== undefined || e.target.id === 'modal-settings') {
+    if (e.target.dataset.close !== undefined) {
       closeSettingsModal();
     }
   });
   $('#modal-day').addEventListener('click', e => {
-    if (e.target.dataset.close !== undefined || e.target.id === 'modal-day') {
+    if (e.target.dataset.close !== undefined) {
       closeDayModal();
     }
   });
