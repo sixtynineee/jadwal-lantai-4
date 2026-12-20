@@ -25,7 +25,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db  = getFirestore(app);
 
-/* Satu dokumen untuk seluruh state */
 const STATE_DOC = doc(db, 'app', 'state');
 
 /* =========================================================
@@ -69,7 +68,7 @@ function colorForName(name) {
 }
 
 /* =========================================================
-   Default state (dipakai kalau Firestore kosong)
+   Default state
    ========================================================= */
 function newRow(nama = '', tugas = []) {
   return { id: uid(), nama, tugas };
@@ -292,6 +291,51 @@ function getTakenTasks(day, excludeRowId, session) {
   return taken;
 }
 
+/* =========================================================
+   Helper: sesi dari row yang sedang diedit
+   ========================================================= */
+function getEditingRowSession() {
+  if (!ui.editingRowId) return null;
+  const day = state.hari.find(h => h.id === ui.activeDayId);
+  if (!day) return null;
+  for (const s of ['pagi','sore']) {
+    if (day[s].some(r => r.id === ui.editingRowId)) return s;
+  }
+  return null;
+}
+
+/* =========================================================
+   Tombol "Pindah" di composer (dibuat dinamis)
+   ========================================================= */
+function ensureMoveButton() {
+  let btn = $('#btn-move-session');
+  if (btn) return btn;
+
+  btn = document.createElement('button');
+  btn.id = 'btn-move-session';
+  btn.type = 'button';
+  btn.className = 'btn-text btn-move';
+  btn.hidden = true;
+
+  const cancelBtn = $('#btn-cancel-edit');
+  const sendBtn = $('#btn-send');
+  const composer = $('#composer');
+
+  if (cancelBtn && cancelBtn.parentNode) {
+    cancelBtn.parentNode.insertBefore(btn, cancelBtn);
+    return btn;
+  }
+  if (sendBtn && sendBtn.parentNode) {
+    sendBtn.parentNode.insertBefore(btn, sendBtn);
+    return btn;
+  }
+  if (composer) {
+    composer.appendChild(btn);
+    return btn;
+  }
+  return null;
+}
+
 function renderComposer() {
   const day = state.hari.find(h => h.id === ui.activeDayId);
   if (!day) return;
@@ -323,6 +367,23 @@ function renderComposer() {
   btn.textContent = ui.editingRowId ? 'Simpan ✓' : 'Kirim ➤';
   btn.disabled = !ui.selectedPerson || ui.selectedTasks.size === 0;
   $('#btn-cancel-edit').hidden = !ui.editingRowId;
+
+  /* === Tombol pindah sesi di composer === */
+  const moveBtn = ensureMoveButton();
+  if (moveBtn) {
+    if (ui.editingRowId) {
+      const src = getEditingRowSession();
+      if (src) {
+        const tgt = src === 'pagi' ? 'sore' : 'pagi';
+        moveBtn.textContent = `⇄ Pindah ke ${tgt === 'pagi' ? 'Pagi' : 'Sore'}`;
+        moveBtn.hidden = false;
+      } else {
+        moveBtn.hidden = true;
+      }
+    } else {
+      moveBtn.hidden = true;
+    }
+  }
 }
 
 /* =========================================================
@@ -404,7 +465,6 @@ function moveRowToOtherSession(rowId) {
   const day = state.hari.find(h => h.id === ui.activeDayId);
   if (!day) return;
 
-  // Cari row di sesi mana
   let sourceSession = null;
   let rowIndex = -1;
   let row = null;
@@ -423,15 +483,14 @@ function moveRowToOtherSession(rowId) {
   const sourceLabel = sourceSession === 'pagi' ? 'PAGI' : 'SORE';
   const targetLabel = targetSession === 'pagi' ? 'PAGI' : 'SORE';
 
-  // Cek tugas yang sudah diambil di sesi tujuan
   const taken = new Set();
   day[targetSession].forEach(r => {
     if (r.id === rowId) return;
     r.tugas.forEach(t => taken.add(t));
   });
 
-  const conflictTasks   = row.tugas.filter(t => taken.has(t));
-  const remainingTasks  = row.tugas.filter(t => !taken.has(t));
+  const conflictTasks  = row.tugas.filter(t => taken.has(t));
+  const remainingTasks = row.tugas.filter(t => !taken.has(t));
 
   if (conflictTasks.length > 0) {
     if (remainingTasks.length === 0) {
@@ -446,7 +505,6 @@ function moveRowToOtherSession(rowId) {
     if (!confirm(msg)) return;
   }
 
-  // Pindahkan row
   day[sourceSession].splice(rowIndex, 1);
   day[targetSession].push({
     id: row.id,
@@ -454,10 +512,8 @@ function moveRowToOtherSession(rowId) {
     tugas: remainingTasks
   });
 
-  // Kalau sedang mengedit row ini, batalkan edit
   if (ui.editingRowId === rowId) cancelEdit();
 
-  // Kalau sesi aktif = sesi tujuan, bersihkan pilihan tugas yang bentrok
   if (ui.session === targetSession) {
     const newTaken = getTakenTasks(day, ui.editingRowId, ui.session);
     ui.selectedTasks = new Set([...ui.selectedTasks].filter(t => !newTaken.has(t)));
@@ -678,6 +734,12 @@ function bindEvents() {
   });
 
   $('#composer').addEventListener('click', e => {
+    // Tombol pindah di composer (saat editing)
+    if (e.target.closest('#btn-move-session')) {
+      if (ui.editingRowId) moveRowToOtherSession(ui.editingRowId);
+      return;
+    }
+
     const tab = e.target.closest('.tab');
     if (!tab) return;
     const newSession = tab.dataset.session;
@@ -712,13 +774,10 @@ function bindEvents() {
   $('#btn-cancel-edit').addEventListener('click', () => { cancelEdit(); renderAll(); });
 
   $('#chat-body').addEventListener('click', e => {
-    // tombol hapus
     const del = e.target.closest('[data-act="del-row"]');
     if (del) { e.stopPropagation(); deleteRow(del.dataset.row); return; }
-    // tombol pindah sesi
     const move = e.target.closest('[data-act="move-row"]');
     if (move) { e.stopPropagation(); moveRowToOtherSession(move.dataset.row); return; }
-    // klik bubble untuk edit
     const bubble = e.target.closest('.bubble');
     if (bubble) startEdit(bubble.dataset.row);
   });
@@ -732,7 +791,6 @@ function bindEvents() {
   $('#btn-settings').addEventListener('click', openSettingsModal);
   $('#btn-save-settings').addEventListener('click', saveSettings);
 
-  /* Tutup modal: HANYA lewat tombol close (data-close). */
   $('#modal-settings').addEventListener('click', e => {
     if (e.target.dataset.close !== undefined) {
       closeSettingsModal();
@@ -745,7 +803,6 @@ function bindEvents() {
   });
   $('#btn-save-day').addEventListener('click', saveDayModal);
 
-  /* Escape untuk tutup modal */
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       closeSettingsModal();
