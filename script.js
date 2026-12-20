@@ -216,16 +216,24 @@ function renderDayList() {
     return;
   }
   list.innerHTML = items.map(h => {
-    const idx = state.hari.indexOf(h) + 1;
+    const realIdx = state.hari.indexOf(h);       // posisi asli di array
+    const idx = realIdx + 1;
     const total = h.pagi.length + h.sore.length;
     const preview = total ? `${h.pagi.length} pagi · ${h.sore.length} sore` : 'Belum ada penugasan';
     const active = h.id === ui.activeDayId ? ' active' : '';
+    const isFirst = realIdx === 0;
+    const isLast  = realIdx === state.hari.length - 1;
+    const hideOrder = q ? ' style="display:none"' : '';   // sembunyikan saat pencarian
     return `
       <div class="day-item${active}" data-day="${h.id}">
         <div class="day-avatar">${idx}</div>
         <div class="day-info">
           <div class="day-name">${escapeHtml(h.tanggal || '(tanpa tanggal)')}</div>
           <div class="day-preview">${escapeHtml(preview)}</div>
+        </div>
+        <div class="day-order"${hideOrder}>
+          <button data-move="up"   data-day="${h.id}" title="Naik"  ${isFirst ? 'disabled' : ''}>▲</button>
+          <button data-move="down" data-day="${h.id}" title="Turun" ${isLast  ? 'disabled' : ''}>▼</button>
         </div>
       </div>`;
   }).join('');
@@ -419,6 +427,20 @@ function deleteDay() {
 }
 
 /* =========================================================
+   Atur posisi hari (naik / turun)
+   ========================================================= */
+function moveDay(dayId, dir) {
+  const i = state.hari.findIndex(h => h.id === dayId);
+  if (i < 0) return;
+  const j = dir === 'up' ? i - 1 : i + 1;
+  if (j < 0 || j >= state.hari.length) return;
+  [state.hari[i], state.hari[j]] = [state.hari[j], state.hari[i]];
+  pushState();
+  renderAll();
+  toast(dir === 'up' ? 'Hari dipindah ke atas' : 'Hari dipindah ke bawah');
+}
+
+/* =========================================================
    Modal
    ========================================================= */
 function openSettingsModal() {
@@ -564,6 +586,15 @@ function bindEvents() {
   $('#search-day').addEventListener('input', renderDayList);
 
   $('#day-list').addEventListener('click', e => {
+    // tombol naik/turun dulu
+    const moveBtn = e.target.closest('[data-move]');
+    if (moveBtn) {
+      e.stopPropagation();
+      if (moveBtn.disabled) return;
+      moveDay(moveBtn.dataset.day, moveBtn.dataset.move);
+      return;
+    }
+    // klik item untuk buka hari
     const item = e.target.closest('[data-day]');
     if (!item) return;
     ui.activeDayId = item.dataset.day;
